@@ -10,7 +10,7 @@ class AIService {
     await Future.delayed(const Duration(milliseconds: 800));
 
     final text = description.toLowerCase();
-    
+
     ConcernCategory category = ConcernCategory.academic;
     String targetOffice = "DEAN'S OFFICE";
     int score = 0;
@@ -21,12 +21,12 @@ class AIService {
     ];
 
     final welfareKeywords = [
-      'id', 'id replacement', 'lost id', 'id card', 'uniform', 'dress code', 
+      'id', 'id replacement', 'lost id', 'id card', 'uniform', 'dress code',
       'scholar', 'scholarship', 'tes', 'tdp', 'mental', 'guidance', 'osa', 'student affairs'
     ];
 
     final academicKeywords = [
-      'grade', 'grades', 'marka', 'equivalent', 'crediting', 'tor', 'transcript', 
+      'grade', 'grades', 'marka', 'equivalent', 'crediting', 'tor', 'transcript',
       'shifting', 'overload', 'subject', 'professor', 'dean', 'dean\'s lister', 'dl'
     ];
 
@@ -80,7 +80,7 @@ class AIService {
   /// Simple Chatbot logic for student support
   String getChatbotResponse(String message) {
     final text = message.toLowerCase();
-    
+
     if (text.contains('id')) {
       return "Para sa ID concerns (Lost/Replacement), mangyaring pumunta sa Student Affairs (OSA) sa Ground Floor. Maghanda ng Affidavit of Loss kung nawala ang ID.";
     } else if (text.contains('bayad') || text.contains('tuition')) {
@@ -88,7 +88,7 @@ class AIService {
     } else if (text.contains('grade') || text.contains('equivalent')) {
       return "Para sa grade discrepancies o evaluation ng equivalents, mangyaring makipag-ugnayan sa Dean's Office ng inyong departamento.";
     }
-    
+
     return "I've noted your message. A staff member will review your concern and get back to you shortly.";
   }
 }

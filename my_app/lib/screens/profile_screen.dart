@@ -13,40 +13,19 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _nameController = TextEditingController();
-  final _usernameController = TextEditingController();
-  final _emailController = TextEditingController();
   final _profileLinkController = TextEditingController();
-  
-  final _oldPasswordController = TextEditingController();
-  final _newPasswordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
 
-  bool _isEditing = false;
   bool _isSaving = false;
-  bool _showPasswordFields = false;
+  bool _isEditing = false;
 
   @override
   void dispose() {
     _nameController.dispose();
-    _usernameController.dispose();
-    _emailController.dispose();
     _profileLinkController.dispose();
-    _oldPasswordController.dispose();
-    _newPasswordController.dispose();
-    _confirmPasswordController.dispose();
     super.dispose();
   }
 
   Future<void> _saveProfile(AppUser user) async {
-    if (_showPasswordFields) {
-      if (_newPasswordController.text != _confirmPasswordController.text) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Passwords do not match!'), backgroundColor: Colors.red),
-        );
-        return;
-      }
-    }
-
     setState(() => _isSaving = true);
     try {
       final updatedUser = user.copyWith(
@@ -54,12 +33,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         profileImageUrl: _profileLinkController.text.trim(),
       );
       await ref.read(userServiceProvider).updateProfile(updatedUser);
-      setState(() {
-        _isEditing = false;
-        _showPasswordFields = false;
-      });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated!')));
+        setState(() => _isEditing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile updated successfully!'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -73,38 +57,28 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text('My Profile', style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: Icon(_isEditing ? Icons.close : Icons.edit),
-            onPressed: () {
-              if (userDataAsync.hasValue) {
-                final user = userDataAsync.value!;
-                _nameController.text = user.name;
-                _usernameController.text = user.id;
-                _emailController.text = user.email;
-                _profileLinkController.text = user.profileImageUrl ?? '';
-                setState(() => _isEditing = !_isEditing);
-              }
-            },
-          )
-        ],
-      ),
+      backgroundColor: Colors.transparent, // Important: let the navigation background show
       body: userDataAsync.when(
         data: (user) {
           if (user == null) return const Center(child: Text('User not found'));
+          
+          if (!_isEditing) {
+            _nameController.text = user.name;
+            _profileLinkController.text = user.profileImageUrl ?? '';
+          }
+
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(32),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildAvatar(user.profileImageUrl),
+                _buildHeader(),
                 const SizedBox(height: 32),
-                if (!_isEditing) _buildViewMode(user, isDark) else _buildEditMode(user, isDark),
+                _buildProfileHero(user, isDark),
+                const SizedBox(height: 40),
+                _buildInfoSection(isDark, user),
+                const SizedBox(height: 48),
+                _buildActions(user),
               ],
             ),
           );
@@ -115,90 +89,179 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildAvatar(String? url) {
-    return CircleAvatar(
-      radius: 60,
-      backgroundColor: Colors.red.withOpacity(0.1),
-      backgroundImage: (url != null && url.isNotEmpty) ? NetworkImage(url) : null,
-      child: (url == null || url.isEmpty) ? const Icon(Icons.person, size: 60, color: Colors.red) : null,
-    );
-  }
-
-  Widget _buildViewMode(AppUser user, bool isDark) {
-    return Column(
+  Widget _buildHeader() {
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _infoTile(Icons.person, 'Full Name', user.name, isDark),
-        _infoTile(Icons.account_circle, 'Username', user.id, isDark),
-        _infoTile(Icons.email, 'Email', user.email, isDark),
-        _infoTile(Icons.link, 'Profile Image Link', user.profileImageUrl ?? 'Not set', isDark),
+        Text('My Profile', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF0F172A))),
+        Text('View and manage your personal information.', style: TextStyle(fontSize: 13, color: Colors.grey)),
       ],
     );
   }
 
-  Widget _buildEditMode(AppUser user, bool isDark) {
-    return Column(
-      children: [
-        _editField(_nameController, 'Full Name', Icons.person, isDark),
-        const SizedBox(height: 16),
-        _editField(_usernameController, 'Username', Icons.account_circle, isDark, enabled: false),
-        const SizedBox(height: 16),
-        _editField(_emailController, 'Email', Icons.email, isDark, enabled: false),
-        const SizedBox(height: 16),
-        _editField(_profileLinkController, 'Profile Image URL', Icons.link, isDark),
-        const SizedBox(height: 24),
-        
-        TextButton.icon(
-          onPressed: () => setState(() => _showPasswordFields = !_showPasswordFields),
-          icon: Icon(_showPasswordFields ? Icons.keyboard_arrow_up : Icons.lock_reset, color: Colors.red),
-          label: Text(_showPasswordFields ? 'Hide Password Change' : 'Change Password', style: const TextStyle(color: Colors.red)),
-        ),
-        
-        if (_showPasswordFields) ...[
-          const SizedBox(height: 16),
-          _editField(_oldPasswordController, 'Old Password', Icons.lock_outline, isDark, obscure: true),
-          const SizedBox(height: 12),
-          _editField(_newPasswordController, 'New Password', Icons.lock, isDark, obscure: true),
-          const SizedBox(height: 12),
-          _editField(_confirmPasswordController, 'Confirm New Password', Icons.lock_clock, isDark, obscure: true),
+  Widget _buildProfileHero(AppUser user, bool isDark) {
+    return Center(
+      child: Column(
+        children: [
+          Stack(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 4),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 20)],
+                ),
+                child: CircleAvatar(
+                  radius: 60,
+                  backgroundColor: Colors.grey.shade100,
+                  backgroundImage: user.profileImageUrl != null && user.profileImageUrl!.isNotEmpty 
+                    ? NetworkImage(user.profileImageUrl!) : null,
+                  child: user.profileImageUrl == null || user.profileImageUrl!.isEmpty 
+                    ? const Icon(Icons.person, size: 60, color: Colors.grey) : null,
+                ),
+              ),
+              if (_isEditing)
+                Positioned(
+                  bottom: 0,
+                  right: 4,
+                  child: CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Colors.red,
+                    child: const Icon(Icons.camera_alt, size: 16, color: Colors.white),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(user.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF1E293B))),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: Colors.red.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
+                child: const Text('Student', style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          Text('ID: ${user.id}', style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.bold)),
         ],
-        
-        const SizedBox(height: 32),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: ElevatedButton(
-            onPressed: _isSaving ? null : () => _saveProfile(user),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-            child: _isSaving ? const CircularProgressIndicator(color: Colors.white) : const Text('SAVE CHANGES'),
+      ),
+    );
+  }
+
+  Widget _buildInfoSection(bool isDark, AppUser user) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          _profileItem(Icons.person_outline_rounded, 'Full Name', _nameController, isDark, _isEditing),
+          const Divider(height: 1, indent: 64),
+          _profileItem(Icons.account_circle_outlined, 'Username', TextEditingController(text: user.id), isDark, false),
+          const Divider(height: 1, indent: 64),
+          _profileItem(Icons.email_outlined, 'Email', TextEditingController(text: user.email), isDark, false),
+          const Divider(height: 1, indent: 64),
+          _profileItem(Icons.image_outlined, 'Profile Image URL', _profileLinkController, isDark, _isEditing),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileItem(IconData icon, String label, TextEditingController controller, bool isDark, bool editable) {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Colors.red.withOpacity(0.05), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: Colors.redAccent, size: 20),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.blueGrey, letterSpacing: 1)),
+                const SizedBox(height: 4),
+                if (editable)
+                  TextField(
+                    controller: controller,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  )
+                else
+                  Text(controller.text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+              ],
+            ),
+          ),
+          if (editable)
+            const Icon(Icons.edit_note, size: 20, color: Colors.grey)
+          else
+            const Icon(Icons.lock_outline, size: 16, color: Color(0xFFE2E8F0)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActions(AppUser user) {
+    return Center(
+      child: _isEditing 
+      ? Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            OutlinedButton(
+              onPressed: () => setState(() => _isEditing = false),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 18),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: const Text('CANCEL', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(width: 16),
+            SizedBox(
+              width: 200,
+              child: ElevatedButton.icon(
+                onPressed: _isSaving ? null : () => _saveProfile(user),
+                icon: _isSaving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) : const Icon(Icons.check_circle_outline, size: 18),
+                label: const Text('SAVE CHANGES', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+            ),
+          ],
+        )
+      : SizedBox(
+          width: 220,
+          child: ElevatedButton.icon(
+            onPressed: () => setState(() => _isEditing = true),
+            icon: const Icon(Icons.edit_rounded, size: 18),
+            label: const Text('EDIT PROFILE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _infoTile(IconData icon, String label, String value, bool isDark) {
-    return ListTile(
-      leading: Icon(icon, color: Colors.red),
-      title: Text(label, style: TextStyle(fontSize: 11, color: isDark ? Colors.white60 : Colors.grey, fontWeight: FontWeight.bold)),
-      subtitle: Text(value, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: isDark ? Colors.white : Colors.black87)),
-    );
-  }
-
-  Widget _editField(TextEditingController controller, String label, IconData icon, bool isDark, {bool enabled = true, bool obscure = false}) {
-    return TextField(
-      controller: controller,
-      enabled: enabled,
-      obscureText: obscure,
-      style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: isDark ? Colors.white60 : Colors.grey),
-        prefixIcon: Icon(icon, color: Colors.red),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: isDark ? Colors.white10 : Colors.grey.shade300)),
-        filled: !enabled || isDark,
-        fillColor: !enabled ? (isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade100) : (isDark ? Colors.white.withOpacity(0.05) : null),
-      ),
     );
   }
 }

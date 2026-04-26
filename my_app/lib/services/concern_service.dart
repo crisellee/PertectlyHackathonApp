@@ -114,15 +114,15 @@ class ConcernService {
     try {
       final doc = await _db.collection('concerns').doc(id).get();
       if (!doc.exists) return;
-      
+
       final concern = Concern.fromMap(doc.data()!, doc.id);
-      
+
       if (concern.status == status) return;
 
-      // WORKFLOW ENFORCEMENT: 
-      // Cannot jump from 'Submitted/Routed' directly to 'Resolved' 
+      // WORKFLOW ENFORCEMENT:
+      // Cannot jump from 'Submitted/Routed' directly to 'Resolved'
       // without being 'Read' or 'Screened' (Investigations take time!)
-      if (status == ConcernStatus.resolved && 
+      if (status == ConcernStatus.resolved &&
           (concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed)) {
         throw Exception('This concern must be reviewed/read first before it can be resolved.');
       }
@@ -215,7 +215,7 @@ class ConcernService {
       action: 'SLA_WARNING',
       details: message,
     );
-    
+
     _notifications.sendAdminAlert(
       title: 'Urgently Needed: SLA Warning',
       body: 'Case ${concern.id.substring(0, 8).toUpperCase()} has been unread for 24h. Assigned to: ${concern.assignedTo}'
@@ -349,7 +349,7 @@ class ConcernService {
       final logs = await _db.collection('audit_logs').get();
 
       WriteBatch batch = _db.batch();
-      
+
       for (var doc in concerns.docs) batch.delete(doc.reference);
       for (var doc in comments.docs) batch.delete(doc.reference);
       for (var doc in logs.docs) batch.delete(doc.reference);
