@@ -10,48 +10,79 @@ class AuthService {
 
   Future<Map<String, String>?> login(String email, String password, String expectedRole) async {
     try {
-      final query = await _db.collection('users')
-          .where('email', isEqualTo: email.toLowerCase())
-          .where('role', isEqualTo: expectedRole)
-          .get();
+      // 1. Try to Sign In with Firebase Auth
+      UserCredential? userCredential;
       
-      if (query.docs.isNotEmpty) {
-        final data = query.docs.first.data();
-        if (data['password'] == password) {
+      try {
+        userCredential = await _auth.signInWithEmailAndPassword(
+          email: email.trim().toLowerCase(), 
+          password: password
+        );
+      } on FirebaseAuthException catch (e) {
+        // SPECIAL LOGIC: Auto-create the main admin account if it doesn't exist yet
+        if (e.code == 'user-not-found' || e.code == 'invalid-credential') {
+          if (email == 'admin@grc.edu.ph' && password == 'admin123' && expectedRole == 'admin') {
+            userCredential = await _auth.createUserWithEmailAndPassword(
+              email: email, 
+              password: password
+            );
+          } else {
+            return null;
+          }
+        } else {
+          return null;
+        }
+      }
+
+      final uid = userCredential!.user!.uid;
+
+      // 2. Verify or Create Role in Firestore
+      final userDoc = await _db.collection('users').doc(uid).get();
+      
+      if (userDoc.exists) {
+        final data = userDoc.data()!;
+        if (data['role'] == expectedRole) {
           return {
-            'id': query.docs.first.id,
+            'id': uid,
             'role': data['role'],
             'name': data['name'] ?? 'User',
           };
+        } else {
+          // If role doesn't match, don't allow login
+          await _auth.signOut();
+          return null;
         }
+      } else {
+        // First time login for this Auth User (like the admin we just created)
+        await _db.collection('users').doc(uid).set({
+          'email': email.toLowerCase(),
+          'name': expectedRole == 'admin' ? 'Admin Staff' : 'Student User',
+          'role': expectedRole,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        
+        return {
+          'id': uid,
+          'role': expectedRole,
+          'name': expectedRole == 'admin' ? 'Admin Staff' : 'Student User',
+        };
       }
-      
-      // Fallback for Demo Accounts: Auto-create in Firestore if they don't exist
-      if (expectedRole == 'admin' && email == 'admin@test.com' && password == 'admin123') {
-        await _ensureUserExists('admin_user', email, 'Admin Staff', 'admin');
-        return {'id': 'admin_user', 'role': 'admin', 'name': 'Admin Staff'};
-      }
-      if (expectedRole == 'student' && email == 'student@test.com' && password == 'student123') {
-        await _ensureUserExists('student_123', email, 'Juan Dela Cruz', 'student');
-        return {'id': 'student_123', 'role': 'student', 'name': 'Juan Dela Cruz'};
+
+    } catch (e) {
+      return null;
+    }
+  }
+
+  Future<String?> refreshUserRole(String uid) async {
+    try {
+      final doc = await _db.collection('users').doc(uid).get();
+      if (doc.exists) {
+        return doc.data()?['role'] as String?;
       }
     } catch (e) {
       return null;
     }
     return null;
-  }
-
-  Future<void> _ensureUserExists(String id, String email, String name, String role) async {
-    final doc = await _db.collection('users').doc(id).get();
-    if (!doc.exists) {
-      await _db.collection('users').doc(id).set({
-        'email': email.toLowerCase(),
-        'password': role == 'admin' ? 'admin123' : 'student123',
-        'name': name,
-        'role': role,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-    }
   }
 
   Future<bool> registerStudent({
@@ -61,9 +92,18 @@ class AuthService {
     required String studentId,
   }) async {
     try {
-      await _db.collection('users').doc(studentId).set({
+      // 1. Create in Firebase Auth
+      final userCredential = await _auth.createUserWithEmailAndPassword(
+        email: email.trim().toLowerCase(), 
+        password: password
+      );
+
+      final uid = userCredential.user!.uid;
+
+      // 2. Save detailed info to Firestore
+      await _db.collection('users').doc(uid).set({
+        'studentId': studentId,
         'email': email.toLowerCase(),
-        'password': password,
         'name': name,
         'role': 'student',
         'createdAt': FieldValue.serverTimestamp(),
@@ -76,10 +116,8 @@ class AuthService {
 
   Future<bool> resetPassword(String email) async {
     try {
-      final query = await _db.collection('users')
-          .where('email', isEqualTo: email.toLowerCase())
-          .get();
-      return query.docs.isNotEmpty;
+      await _auth.sendPasswordResetEmail(email: email.trim());
+      return true;
     } catch (e) {
       return false;
     }

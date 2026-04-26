@@ -7,6 +7,8 @@ import '../services/providers.dart';
 import '../services/user_service.dart';
 import 'concern_detail_screen.dart';
 import 'ai_chat_screen.dart';
+import 'profile_screen.dart';
+import 'notifications_screen.dart';
 
 final studentConcernsProvider = StreamProvider.family<List<Concern>, String>((ref, studentId) {
   return ref.watch(concernServiceProvider).getConcernsByStudent(studentId);
@@ -82,28 +84,39 @@ class StudentDashboard extends ConsumerWidget {
           ),
         ),
         const SizedBox(width: 16),
-        const Icon(Icons.notifications_none_rounded, color: Colors.grey),
+        IconButton(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NotificationsScreen())),
+          icon: const Icon(Icons.notifications_none_rounded, color: Colors.grey),
+        ),
         const SizedBox(width: 16),
+        // Eto yung Profile Button sa taas bandang kanan
         userDataAsync.when(
-          data: (user) => Row(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundImage: user?.profileImageUrl != null ? NetworkImage(user!.profileImageUrl!) : null,
-                child: user?.profileImageUrl == null ? const Icon(Icons.person) : null,
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(user?.name ?? 'User', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  const Text('Student', style: TextStyle(fontSize: 10, color: Colors.grey)),
-                ],
-              )
-            ],
+          data: (user) => InkWell(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const Scaffold(body: ProfileScreen()))),
+            borderRadius: BorderRadius.circular(20),
+            child: Row(
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(user?.name ?? 'Student', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    const Text('Student', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Colors.red.withOpacity(0.1),
+                  backgroundImage: user?.profileImageUrl != null && user!.profileImageUrl!.isNotEmpty
+                      ? NetworkImage(user.profileImageUrl!) : null,
+                  child: user?.profileImageUrl == null || user!.profileImageUrl!.isEmpty
+                      ? const Icon(Icons.person, size: 20, color: Colors.red) : null,
+                ),
+              ],
+            ),
           ),
-          loading: () => const SizedBox(),
-          error: (_, __) => const SizedBox(),
+          loading: () => const SizedBox(width: 40, height: 40, child: CircularProgressIndicator(strokeWidth: 2)),
+          error: (_, __) => const Icon(Icons.error_outline),
         ),
       ],
     );

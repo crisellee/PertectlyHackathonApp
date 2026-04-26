@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/concern.dart';
 import '../services/concern_service.dart';
+import '../services/providers.dart';
 import 'ai_chat_screen.dart';
 import 'knowledge_article_detail_screen.dart';
 
@@ -16,9 +17,100 @@ class _PublicKnowledgeBaseScreenState extends ConsumerState<PublicKnowledgeBaseS
   String _searchQuery = "";
   String _selectedTopic = "All Topics"; 
 
+  // Dynamic list of articles
+  final List<Map<String, dynamic>> _articles = [
+    {
+      'title': 'How to request TOR',
+      'tag': 'ACADEMIC',
+      'desc': 'A step-by-step guide on how to request your Transcript of Records.',
+      'icon': Icons.description_outlined,
+      'color': Colors.blue,
+    },
+    {
+      'title': 'Scholarship application process',
+      'tag': 'ACADEMIC',
+      'desc': 'Learn about the requirements and steps in applying for a scholarship.',
+      'icon': Icons.school_outlined,
+      'color': Colors.blue,
+    },
+    {
+      'title': 'Payment options and deadlines',
+      'tag': 'FINANCIAL',
+      'desc': 'Find information about tuition fees, payment methods, and deadlines.',
+      'icon': Icons.payment_outlined,
+      'color': Colors.green,
+    },
+    {
+      'title': 'Guidelines for student assistance',
+      'tag': 'WELFARE',
+      'desc': 'Programs and services available for students in need of assistance.',
+      'icon': Icons.handshake_outlined,
+      'color': Colors.orange,
+    },
+  ];
+
+  void _showAddArticleDialog() {
+    final titleController = TextEditingController();
+    final descController = TextEditingController();
+    String selectedTag = 'ACADEMIC';
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add New Knowledge Topic', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleController,
+              decoration: const InputDecoration(labelText: 'Topic Title', hintText: 'e.g. How to apply for ID'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descController,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Short Description', hintText: 'Brief summary of the article'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: selectedTag,
+              items: ['ACADEMIC', 'FINANCIAL', 'WELFARE'].map((t) => DropdownMenuItem(value: t, child: Text(t))).toList(),
+              onChanged: (v) => selectedTag = v!,
+              decoration: const InputDecoration(labelText: 'Category'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              if (titleController.text.isNotEmpty) {
+                setState(() {
+                  _articles.insert(0, {
+                    'title': titleController.text,
+                    'tag': selectedTag,
+                    'desc': descController.text,
+                    'icon': Icons.article_outlined,
+                    'color': selectedTag == 'ACADEMIC' ? Colors.blue : (selectedTag == 'FINANCIAL' ? Colors.green : Colors.orange),
+                  });
+                });
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New topic added!')));
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            child: const Text('Add Topic'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final userRole = ref.watch(userRoleProvider);
+    final isAdmin = userRole == 'admin';
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -36,7 +128,7 @@ class _PublicKnowledgeBaseScreenState extends ConsumerState<PublicKnowledgeBaseS
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 3, child: _buildArticlesGrid(isDark)),
+                Expanded(flex: 3, child: _buildArticlesGrid(isDark, isAdmin)),
                 const SizedBox(width: 24),
                 Expanded(flex: 1, child: _buildRightSidebar(isDark)),
               ],
@@ -136,32 +228,56 @@ class _PublicKnowledgeBaseScreenState extends ConsumerState<PublicKnowledgeBaseS
     );
   }
 
-  Widget _buildArticlesGrid(bool isDark) {
+  Widget _buildArticlesGrid(bool isDark, bool isAdmin) {
+    final filteredArticles = _articles.where((a) {
+      final matchesSearch = a['title'].toLowerCase().contains(_searchQuery.toLowerCase()) || 
+                            a['desc'].toLowerCase().contains(_searchQuery.toLowerCase());
+      final matchesTopic = _selectedTopic == "All Topics" || a['tag'].toLowerCase() == _selectedTopic.toLowerCase();
+      return matchesSearch && matchesTopic;
+    }).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text('Popular Articles', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(width: 16),
+            if (isAdmin)
+              ElevatedButton.icon(
+                onPressed: _showAddArticleDialog,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('Add Topic', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.redAccent, 
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            const Spacer(),
             Text('View All Articles →', style: TextStyle(fontSize: 12, color: Colors.red, fontWeight: FontWeight.bold)),
           ],
         ),
         const SizedBox(height: 20),
-        GridView.count(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 2,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 1.8,
-          children: [
-            _articleCard(context, 'How to request TOR', 'ACADEMIC', 'A step-by-step guide on how to request your Transcript of Records.', Icons.description_outlined, Colors.blue, isDark),
-            _articleCard(context, 'Scholarship application process', 'ACADEMIC', 'Learn about the requirements and steps in applying for a scholarship.', Icons.school_outlined, Colors.blue, isDark),
-            _articleCard(context, 'Payment options and deadlines', 'FINANCIAL', 'Find information about tuition fees, payment methods, and deadlines.', Icons.payment_outlined, Colors.green, isDark),
-            _articleCard(context, 'Guidelines for student assistance', 'WELFARE', 'Programs and services available for students in need of assistance.', Icons.handshake_outlined, Colors.orange, isDark),
-          ],
-        ),
+        if (filteredArticles.isEmpty)
+          const Center(child: Padding(padding: EdgeInsets.all(40), child: Text("No articles found.")))
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: filteredArticles.length,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: 1.8,
+            ),
+            itemBuilder: (context, index) {
+              final art = filteredArticles[index];
+              return _articleCard(context, art['title'], art['tag'], art['desc'], art['icon'], art['color'], isDark);
+            },
+          ),
       ],
     );
   }

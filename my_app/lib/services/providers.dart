@@ -4,8 +4,10 @@ import 'bulk_upload_service.dart';
 import 'concern_service.dart';
 import '../models/concern.dart';
 
+// Providers for auth state
 final userRoleProvider = StateProvider<String?>((ref) => null);
 final userIdProvider = StateProvider<String?>((ref) => null);
+
 final bulkUploadServiceProvider = Provider((ref) => BulkUploadService());
 
 // Dark Mode Provider

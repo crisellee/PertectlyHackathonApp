@@ -11,84 +11,91 @@ class AIService {
 
     final text = description.toLowerCase();
 
+    // Dito natin kukunin yung professional chatbot response
+    final professionalResponse = getChatbotResponse(description);
+
     ConcernCategory category = ConcernCategory.academic;
     String targetOffice = "DEAN'S OFFICE";
     int score = 0;
 
-    // Keywords updated based on user requirements
-    final financialKeywords = [
-      'tuition', 'refund', 'payment', 'balance', 'fee', 'bayad', 'pondo', 'billing', 'account'
-    ];
+    final financialKeywords = ['tuition', 'refund', 'payment', 'balance', 'fee', 'bayad', 'pondo', 'billing', 'account'];
+    final welfareKeywords = ['id', 'replacement', 'lost', 'uniform', 'scholar', 'scholarship', 'mental', 'guidance', 'osa'];
+    final academicKeywords = ['grade', 'marka', 'equivalent', 'tor', 'transcript', 'shifting', 'overload', 'subject', 'professor'];
 
-    final welfareKeywords = [
-      'id', 'id replacement', 'lost id', 'id card', 'uniform', 'dress code',
-      'scholar', 'scholarship', 'tes', 'tdp', 'mental', 'guidance', 'osa', 'student affairs'
-    ];
-
-    final academicKeywords = [
-      'grade', 'grades', 'marka', 'equivalent', 'crediting', 'tor', 'transcript',
-      'shifting', 'overload', 'subject', 'professor', 'dean', 'dean\'s lister', 'dl'
-    ];
-
-    // ROUTING LOGIC WITH SPECIFIC PRIORITY
-    bool isFinancial = financialKeywords.any((word) => text.contains(word));
-    bool isWelfare = welfareKeywords.any((word) => text.contains(word));
-    bool isAcademic = academicKeywords.any((word) => text.contains(word));
-
-    // Priority: ID/Welfare > Financial > Academic
-    if (isWelfare) {
+    if (welfareKeywords.any((word) => text.contains(word))) {
       category = ConcernCategory.welfare;
       targetOffice = "STUDENT AFFAIRS";
       score = 2;
-    } else if (isFinancial) {
+    } else if (financialKeywords.any((word) => text.contains(word))) {
       category = ConcernCategory.financial;
       targetOffice = "FINANCE OFFICE";
       score = 2;
-    } else if (isAcademic) {
+    } else if (academicKeywords.any((word) => text.contains(word))) {
       category = ConcernCategory.academic;
       targetOffice = "DEAN'S OFFICE";
       score = 2;
     }
 
-    // Dynamic confidence based on keyword matches
-    String confidence = score > 0 ? "92%" : "65%";
-
     return {
       'category': category,
       'department': targetOffice,
-      'confidence': confidence,
-      'ai_summary': 'Automatically routed to $targetOffice based on concern content analysis.'
+      'confidence': score > 0 ? "92%" : "65%",
+      'suggestedSolution': professionalResponse, // Gagamitin ito sa chat
+      'ai_summary': 'Automatically routed to $targetOffice based on content analysis.'
     };
   }
 
-  /// Simulates AI Status Prediction / SLA Assistance
-  String predictSLARisk(Concern concern) {
-    final now = DateTime.now();
-    final hoursOpen = now.difference(concern.createdAt).inHours;
-
-    if (concern.status == ConcernStatus.resolved) return 'Low (Resolved)';
-
-    if (hoursOpen > 48 && (concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed)) {
-      return 'Critical (SLA Breach)';
-    } else if (hoursOpen > 24) {
-      return 'High (At Risk)';
-    }
-
-    return 'Low (Normal)';
-  }
-
-  /// Simple Chatbot logic for student support
+  /// Professional Chatbot logic with specific answers for the students
   String getChatbotResponse(String message) {
     final text = message.toLowerCase();
 
-    if (text.contains('id')) {
-      return "Para sa ID concerns (Lost/Replacement), mangyaring pumunta sa Student Affairs (OSA) sa Ground Floor. Maghanda ng Affidavit of Loss kung nawala ang ID.";
-    } else if (text.contains('bayad') || text.contains('tuition')) {
-      return "Ang lahat ng tungkol sa tuition at payments ay pinoproseso sa Finance Office. Maaari niyo ring i-check ang inyong balance sa official student portal.";
-    } else if (text.contains('grade') || text.contains('equivalent')) {
-      return "Para sa grade discrepancies o evaluation ng equivalents, mangyaring makipag-ugnayan sa Dean's Office ng inyong departamento.";
+    if (text.contains('tor') || text.contains('transcript')) {
+      return "Para sa pag-request ng Transcript of Records (TOR):\n\n"
+             "1. Pumunta sa Registrar's Office.\n"
+             "2. Sagutan ang Request Form.\n"
+             "3. Magbayad ng kaukulang processing fee sa Cashier.\n"
+             "4. Maghintay ng 3-5 working days para sa release.\n\n"
+             "Tandaan: Siguraduhing cleared ka sa lahat ng accountabilities bago mag-request.";
+    } 
+    
+    if (text.contains('scholarship') || text.contains('tes') || text.contains('tdp')) {
+      return "Ang Global Reciprocal Colleges ay nag-aalok ng iba't ibang scholarship gaya ng TES at TDP. \n\n"
+             "Para mag-apply:\n"
+             "• Bisitahin ang Office of Student Affairs (OSA).\n"
+             "• Dalhin ang iyong latest Form 138 (Grades) at ITR ng magulang.\n"
+             "• Siguraduhing pasok ang iyong GWA sa required maintaining grade.";
     }
 
-    return "I've noted your message. A staff member will review your concern and get back to you shortly.";
+    if (text.contains('enrollment') || text.contains('requirement')) {
+      return "Ang mga pangunahing requirements para sa enrollment ay:\n"
+             "• Original Report Card (Form 138)\n"
+             "• PSA Birth Certificate\n"
+             "• Good Moral Certificate\n"
+             "• 2x2 Pictures (White Background)\n\n"
+             "Maaari kayong mag-enroll direct sa ating Registrar's Office o via online portal.";
+    }
+
+    if (text.contains('id') || text.contains('replacement')) {
+      return "Para sa ID concerns (Lost o Replacement):\n"
+             "1. Kumuha ng 'Request for ID Replacement' sa OSA.\n"
+             "2. Kung nawala, magsumite ng Affidavit of Loss.\n"
+             "3. Magbayad ng replacement fee sa Cashier.\n"
+             "4. Ipakita ang resibo sa ID station para sa bagong ID.";
+    }
+
+    if (text.contains('bayad') || text.contains('tuition') || text.contains('payment')) {
+      return "Maaari kayong magbayad ng tuition sa pamamagitan ng:\n"
+             "• Cashier (On-campus)\n"
+             "• GCash (via Student Portal Reference)\n"
+             "• Bank Transfer (Landbank)\n\n"
+             "Para sa inyong balance, i-check ang 'Financial' tab sa inyong student account.";
+    }
+
+    if (text.contains('grade') || text.contains('marka')) {
+      return "Kung may katanungan tungkol sa inyong grado, mangyaring makipag-ugnayan agad sa inyong Professor. Kung kailangan ng formal evaluation, maaari kayong pumunta sa Dean's Office ng inyong departamento.";
+    }
+
+    return "Salamat sa iyong mensahe. Ako ang iyong AI Assistant at handa akong tumulong sa mga generic na tanong tungkol sa paaralan.\n\n"
+           "Kung ang iyong concern ay nangangailangan ng agarang aksyon mula sa staff, maaari kang mag-file ng formal concern sa 'Submit Concern' section.";
   }
 }

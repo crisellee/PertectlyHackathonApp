@@ -18,7 +18,6 @@ class ConcernService {
   static const int maxActiveConcerns = 3;
 
   Future<void> submitConcern(Concern concern) async {
-    // Check for active concerns before submitting
     final activeConcerns = await _db.collection('concerns')
         .where('studentId', isEqualTo: concern.studentId)
         .where('status', isNotEqualTo: ConcernStatus.resolved.name)
@@ -119,9 +118,6 @@ class ConcernService {
 
       if (concern.status == status) return;
 
-      // WORKFLOW ENFORCEMENT:
-      // Cannot jump from 'Submitted/Routed' directly to 'Resolved'
-      // without being 'Read' or 'Screened' (Investigations take time!)
       if (status == ConcernStatus.resolved &&
           (concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed)) {
         throw Exception('This concern must be reviewed/read first before it can be resolved.');
@@ -155,52 +151,32 @@ class ConcernService {
     }
   }
 
-  Future<void> togglePublicStatus(String id, bool isPublic, String actorId) async {
-    try {
-      await _db.collection('concerns').doc(id).update({
-        'isPublic': isPublic,
-        'lastUpdatedAt': FieldValue.serverTimestamp(),
-      });
-
-      await _logAction(
-        concernId: id,
-        actorId: actorId,
-        action: 'KNOWLEDGE_BASE_UPDATE',
-        details: isPublic ? 'Published to community knowledge base.' : 'Removed from community knowledge base.',
-      );
-    } catch (e) {
-      debugPrint("Toggle public status error: $e");
-    }
-  }
-
+  // SLA Enforcement Logic: Runs checks for overdue concerns
   Future<void> enforceSLA() async {
     final now = DateTime.now();
     try {
-      final routedSnapshot = await _db.collection('concerns').get();
+      // Fetch all active concerns
+      final snapshot = await _db.collection('concerns').get();
 
-      for (var doc in routedSnapshot.docs) {
+      for (var doc in snapshot.docs) {
         final concern = Concern.fromMap(doc.data(), doc.id);
+        
+        // Skip if already resolved or escalated
         if (concern.status == ConcernStatus.resolved || concern.status == ConcernStatus.escalated) continue;
 
         final hoursSinceCreation = now.difference(concern.createdAt).inHours;
 
+        // RULE: If unread (Submitted or Routed) for > 48 hours (2 days), auto-escalate
         if ((concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed) && 
             hoursSinceCreation >= 48) {
-          await _escalateSLA(concern, 'SLA BREACH: Overdue for routing (> 48h).');
+          await _escalateSLA(concern, 'AUTO-ESCALATION: Concern was not reviewed by admin within 48 hours.');
           continue;
         }
 
+        // RULE: Warning alert for admin if unread for > 24 hours
         if ((concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed) && 
             hoursSinceCreation >= 24) {
-          await _alertAdminSLA(concern, 'SLA WARNING: Concern unread for > 24h. Immediate review required.');
-          continue;
-        }
-
-        if (concern.status == ConcernStatus.read) {
-          final lastUpdate = concern.lastUpdatedAt ?? concern.createdAt;
-          if (now.difference(lastUpdate).inDays >= 5) {
-            await _escalateSLA(concern, 'SLA BREACH: No progress for > 5 days after initial review.');
-          }
+          await _alertAdminSLA(concern, 'SLA WARNING: This concern has been unread for more than 24 hours.');
         }
       }
     } catch (e) {
@@ -211,26 +187,18 @@ class ConcernService {
   Future<void> _alertAdminSLA(Concern concern, String message) async {
     await _logAction(
       concernId: concern.id,
-      actorId: 'SYSTEM_SLA_WATCH',
+      actorId: 'SYSTEM_WATCHDOG',
       action: 'SLA_WARNING',
       details: message,
     );
 
     _notifications.sendAdminAlert(
-      title: 'Urgently Needed: SLA Warning',
-      body: 'Case ${concern.id.substring(0, 8).toUpperCase()} has been unread for 24h. Assigned to: ${concern.assignedTo}'
-    );
-
-    _notifications.sendEmail(
-      to: 'admin@concerntrack.edu.ph',
-      subject: '[SLA WARNING] Priority Action Required',
-      body: 'Concern "${concern.title}" has been unread for 24 hours and is nearing escalation. Please review it immediately.',
+      title: 'Action Needed: SLA Warning',
+      body: 'Case ${concern.id.substring(0, 8).toUpperCase()} has been unread for 24h. Please review it.'
     );
   }
 
   Future<void> _escalateSLA(Concern concern, String reason) async {
-    if (concern.status == ConcernStatus.escalated) return;
-
     try {
       await _db.collection('concerns').doc(concern.id).update({
         'status': ConcernStatus.escalated.name,
@@ -239,7 +207,7 @@ class ConcernService {
 
       await _logAction(
         concernId: concern.id,
-        actorId: 'SYSTEM_SLA',
+        actorId: 'SYSTEM_SLA_ENGINE',
         action: 'ESCALATION',
         details: reason,
       );
@@ -247,19 +215,10 @@ class ConcernService {
       _notifications.sendStatusUpdateNotification(
           concern.studentId,
           concern.title,
-          'URGENT: Your concern has been auto-escalated due to delayed processing.'
+          'URGENT: Your concern has been auto-escalated as it was not processed within 48 hours.'
       );
 
-      _notifications.sendEmail(
-        to: 'admin@concerntrack.edu.ph',
-        subject: '[SLA BREACH] Case Auto-Escalated',
-        body: 'Case ${concern.id.substring(0, 8).toUpperCase()} was escalated because it exceeded the 48-hour routing limit.',
-      );
-
-      _notifications.sendAdminAlert(
-        title: 'SLA BREACH: Case Escalated',
-        body: 'Case ${concern.id.substring(0, 8).toUpperCase()} has exceeded 48h and was auto-escalated.'
-      );
+      debugPrint("Concern ${concern.id} auto-escalated due to SLA breach.");
     } catch (e) {
       debugPrint("Escalation error: $e");
     }
@@ -291,6 +250,7 @@ class ConcernService {
     });
   }
 
+  // Other methods remain the same...
   Stream<List<Concern>> getPublicConcerns() {
     return _db.collection('concerns')
         .where('isPublic', isEqualTo: true)
@@ -339,6 +299,24 @@ class ConcernService {
       );
     } catch (e) {
       debugPrint("Update department error: $e");
+    }
+  }
+
+  Future<void> togglePublicStatus(String id, bool isPublic, String actorId) async {
+    try {
+      await _db.collection('concerns').doc(id).update({
+        'isPublic': isPublic,
+        'lastUpdatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await _logAction(
+        concernId: id,
+        actorId: actorId,
+        action: 'KNOWLEDGE_BASE_UPDATE',
+        details: isPublic ? 'Published to community knowledge base.' : 'Removed from community knowledge base.',
+      );
+    } catch (e) {
+      debugPrint("Toggle public status error: $e");
     }
   }
 

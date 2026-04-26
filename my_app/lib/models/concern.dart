@@ -15,6 +15,8 @@ class Concern {
   final ConcernStatus status;
   final DateTime createdAt;
   final DateTime? lastUpdatedAt;
+  final DateTime? readAt;
+  final DateTime? resolvedAt;
   final bool isAnonymous;
   final List<String> attachments;
   final String? assignedTo;
@@ -33,6 +35,8 @@ class Concern {
     required this.status,
     required this.createdAt,
     this.lastUpdatedAt,
+    this.readAt,
+    this.resolvedAt,
     required this.isAnonymous,
     required this.attachments,
     this.assignedTo,
@@ -53,6 +57,8 @@ class Concern {
       'status': status.name,
       'createdAt': Timestamp.fromDate(createdAt),
       'lastUpdatedAt': lastUpdatedAt != null ? Timestamp.fromDate(lastUpdatedAt!) : null,
+      'readAt': readAt != null ? Timestamp.fromDate(readAt!) : null,
+      'resolvedAt': resolvedAt != null ? Timestamp.fromDate(resolvedAt!) : null,
       'isAnonymous': isAnonymous,
       'attachments': attachments,
       'assignedTo': assignedTo,
@@ -74,6 +80,8 @@ class Concern {
       status: ConcernStatus.values.firstWhere((e) => e.name == map['status']),
       createdAt: (map['createdAt'] as Timestamp).toDate(),
       lastUpdatedAt: (map['lastUpdatedAt'] as Timestamp?)?.toDate(),
+      readAt: (map['readAt'] as Timestamp?)?.toDate(),
+      resolvedAt: (map['resolvedAt'] as Timestamp?)?.toDate(),
       isAnonymous: map['isAnonymous'] ?? false,
       attachments: List<String>.from(map['attachments'] ?? []),
       assignedTo: map['assignedTo'],
@@ -94,6 +102,8 @@ class Concern {
     ConcernStatus? status,
     DateTime? createdAt,
     DateTime? lastUpdatedAt,
+    DateTime? readAt,
+    DateTime? resolvedAt,
     bool? isAnonymous,
     List<String>? attachments,
     String? assignedTo,
@@ -112,6 +122,8 @@ class Concern {
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       lastUpdatedAt: lastUpdatedAt ?? this.lastUpdatedAt,
+      readAt: readAt ?? this.readAt,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
       isAnonymous: isAnonymous ?? this.isAnonymous,
       attachments: attachments ?? this.attachments,
       assignedTo: assignedTo ?? this.assignedTo,

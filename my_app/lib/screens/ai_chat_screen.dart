@@ -3,6 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../services/ai_service.dart';
 
+// Simple model for a Chat Session
+class ChatSession {
+  final String id;
+  final String title;
+  final List<Map<String, dynamic>> messages;
+  final DateTime lastUpdated;
+
+  ChatSession({
+    required this.id,
+    required this.title,
+    required this.messages,
+    required this.lastUpdated,
+  });
+}
+
+// Provider to persist chat history during the app session
+final chatHistoryProvider = StateProvider<List<ChatSession>>((ref) => []);
+
 class AIChatScreen extends ConsumerStatefulWidget {
   const AIChatScreen({super.key});
 
@@ -14,14 +32,58 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   
-  final List<Map<String, dynamic>> _messages = [
-    {
-      'text': 'Hello! 👋\nI\'m your AI Assistant. How can I help you today?',
-      'isUser': false,
-      'time': DateTime.now(),
-    }
-  ];
+  String? _currentSessionId;
+  List<Map<String, dynamic>> _messages = [];
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startNewChat();
+  }
+
+  void _startNewChat() {
+    setState(() {
+      _currentSessionId = DateTime.now().millisecondsSinceEpoch.toString();
+      _messages = [
+        {
+          'text': 'Hello! 👋\nI\'m your AI Assistant. How can I help you today?',
+          'isUser': false,
+          'time': DateTime.now(),
+        }
+      ];
+    });
+  }
+
+  void _loadSession(ChatSession session) {
+    setState(() {
+      _currentSessionId = session.id;
+      _messages = List.from(session.messages);
+    });
+    _scrollToBottom();
+  }
+
+  void _saveCurrentSession() {
+    if (_messages.length <= 1) return; // Don't save empty greetings
+
+    final history = ref.read(chatHistoryProvider);
+    final firstUserMessage = _messages.firstWhere((m) => m['isUser'], orElse: () => {'text': 'New Conversation'})['text'];
+    
+    final newSession = ChatSession(
+      id: _currentSessionId!,
+      title: firstUserMessage,
+      messages: List.from(_messages),
+      lastUpdated: DateTime.now(),
+    );
+
+    final index = history.indexWhere((s) => s.id == _currentSessionId);
+    if (index != -1) {
+      history[index] = newSession;
+      ref.read(chatHistoryProvider.notifier).state = [...history];
+    } else {
+      ref.read(chatHistoryProvider.notifier).state = [newSession, ...history];
+    }
+  }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -54,6 +116,7 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
         _messages.add({'text': result['suggestedSolution'] ?? 'I could not process that request.', 'isUser': false, 'time': DateTime.now()});
         _isLoading = false;
       });
+      _saveCurrentSession();
       _scrollToBottom();
     } catch (e) {
       setState(() {
@@ -67,6 +130,7 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final history = ref.watch(chatHistoryProvider);
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -82,7 +146,7 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 1. RECENT CONVERSATIONS (LEFT)
-                  Expanded(flex: 1, child: _buildRecentList(isDark)),
+                  Expanded(flex: 1, child: _buildRecentList(isDark, history)),
                   const SizedBox(width: 24),
                   
                   // 2. ACTIVE CHAT (CENTER)
@@ -112,7 +176,7 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
     );
   }
 
-  Widget _buildRecentList(bool isDark) {
+  Widget _buildRecentList(bool isDark, List<ChatSession> history) {
     return Container(
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
@@ -124,7 +188,7 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: ElevatedButton.icon(
-              onPressed: () => setState(() => _messages.clear()),
+              onPressed: _startNewChat,
               icon: const Icon(Icons.add_circle_outline, size: 18),
               label: const Text('New Chat', style: TextStyle(fontWeight: FontWeight.bold)),
               style: ElevatedButton.styleFrom(
@@ -144,21 +208,36 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          _recentItem('How to apply for scholarship?', '10:30 AM', isDark),
-          _recentItem('Where can I get my form 137?', 'Yesterday', isDark),
-          _recentItem('Payment options and deadlines', 'May 18', isDark),
-          const Spacer(),
-          TextButton(onPressed: () {}, child: const Text('View more', style: TextStyle(fontSize: 11, color: Colors.grey))),
+          Expanded(
+            child: history.isEmpty 
+              ? const Center(child: Text('No history yet', style: TextStyle(fontSize: 11, color: Colors.grey)))
+              : ListView.builder(
+                  itemCount: history.length,
+                  itemBuilder: (context, index) {
+                    final session = history[index];
+                    return _recentItem(
+                      session.title, 
+                      DateFormat('hh:mm a').format(session.lastUpdated), 
+                      isDark,
+                      isSelected: session.id == _currentSessionId,
+                      onTap: () => _loadSession(session),
+                    );
+                  },
+                ),
+          ),
           const SizedBox(height: 16),
         ],
       ),
     );
   }
 
-  Widget _recentItem(String title, String date, bool isDark) {
+  Widget _recentItem(String title, String date, bool isDark, {bool isSelected = false, VoidCallback? onTap}) {
     return ListTile(
-      leading: const Icon(Icons.chat_bubble_outline, size: 16, color: Colors.grey),
-      title: Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: isDark ? Colors.white70 : Colors.black87), maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: onTap,
+      selected: isSelected,
+      selectedTileColor: Colors.red.withOpacity(0.05),
+      leading: Icon(Icons.chat_bubble_outline, size: 16, color: isSelected ? Colors.red : Colors.grey),
+      title: Text(title, style: TextStyle(fontSize: 12, fontWeight: isSelected ? FontWeight.bold : FontWeight.w500, color: isSelected ? Colors.red : (isDark ? Colors.white70 : Colors.black87)), maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: Text(date, style: const TextStyle(fontSize: 9, color: Colors.grey)),
       dense: true,
     );
@@ -203,7 +282,7 @@ class _AIChatScreenState extends ConsumerState<AIChatScreen> {
       ),
       child: Row(
         children: [
-          IconButton(onPressed: () {}, icon: const Icon(Icons.attach_file, color: Colors.grey)),
+          IconButton(onPressed: () {}, icon: const Icon(Icons.keyboard_voice_rounded, color: Colors.grey)),
           Expanded(
             child: TextField(
               controller: _controller,

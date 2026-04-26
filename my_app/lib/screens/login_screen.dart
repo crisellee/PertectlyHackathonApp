@@ -18,6 +18,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _regPasswordController = TextEditingController();
   final _regNameController = TextEditingController();
   final _regIdController = TextEditingController();
+  final _adminPasscodeController = TextEditingController();
 
   bool _isLoading = false;
   bool _obscurePassword = true;
@@ -35,6 +36,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _regPasswordController.dispose();
     _regNameController.dispose();
     _regIdController.dispose();
+    _adminPasscodeController.dispose();
     super.dispose();
   }
 
@@ -84,6 +86,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.red));
+  }
+
+  void _showAdminPasscodeDialog() {
+    _adminPasscodeController.clear();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Admin Access', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Please enter the admin passcode to proceed.'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _adminPasscodeController,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: 'Passcode',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (_adminPasscodeController.text == 'admin123') { // You can change this passcode
+                Navigator.pop(context);
+                setState(() {
+                  _selectedRole = 'admin';
+                  _view = 'login';
+                });
+              } else {
+                _showError('Incorrect passcode');
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            child: const Text('Verify'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -144,7 +192,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           icon: Icons.admin_panel_settings, 
           isPrimary: true, 
           isDark: isDark,
-          onPressed: () => setState(() { _selectedRole = 'admin'; _view = 'login'; })
+          onPressed: _showAdminPasscodeDialog,
         ),
       ],
     );

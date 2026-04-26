@@ -1,19 +1,92 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../services/providers.dart';
 
-class KnowledgeArticleDetailScreen extends StatefulWidget {
+class KnowledgeArticleDetailScreen extends ConsumerStatefulWidget {
   final String title;
   final String tag;
   
   const KnowledgeArticleDetailScreen({super.key, required this.title, required this.tag});
 
   @override
-  State<KnowledgeArticleDetailScreen> createState() => _KnowledgeArticleDetailScreenState();
+  ConsumerState<KnowledgeArticleDetailScreen> createState() => _KnowledgeArticleDetailScreenState();
 }
 
-class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScreen> {
+class _KnowledgeArticleDetailScreenState extends ConsumerState<KnowledgeArticleDetailScreen> {
   bool _feedbackSubmitted = false;
   bool _isHelpful = false;
+  bool _isEditing = false;
+
+  late TextEditingController _titleController;
+  late TextEditingController _descriptionController;
+  
+  // Lists to hold editable steps and requirements
+  final List<Map<String, TextEditingController>> _stepControllers = [];
+  final List<TextEditingController> _requirementControllers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.title);
+    _descriptionController = TextEditingController(text: 'A Transcript of Records (TOR) is an official document that contains the courses you have taken and the grades you received. It is often required for employment, further studies, or other academic purposes.');
+    
+    // Initialize default steps
+    _addStep('Go to the Registrar Office', 'Visit the Registrar Office during office hours.');
+    _addStep('Fill out the TOR Request Form', 'Get and accomplish the TOR request form. Make sure all information is correct.');
+    _addStep('Submit the required documents', 'Submit the accomplished form along with the required documents.');
+    _addStep('Pay the processing fee', 'Pay the corresponding fee at the cashier.');
+    _addStep('Wait for processing', 'Processing takes 3 to 5 working days. You will be notified once your TOR is ready.');
+
+    // Initialize default requirements
+    _addRequirement('Valid School ID');
+    _addRequirement('Cleared Accountabilities / Clearance Form');
+    _addRequirement('Official Receipt of Payment');
+  }
+
+  void _addStep([String title = '', String desc = '']) {
+    setState(() {
+      _stepControllers.add({
+        'title': TextEditingController(text: title),
+        'desc': TextEditingController(text: desc),
+      });
+    });
+  }
+
+  void _removeStep(int index) {
+    setState(() {
+      _stepControllers[index]['title']!.dispose();
+      _stepControllers[index]['desc']!.dispose();
+      _stepControllers.removeAt(index);
+    });
+  }
+
+  void _addRequirement([String text = '']) {
+    setState(() {
+      _requirementControllers.add(TextEditingController(text: text));
+    });
+  }
+
+  void _removeRequirement(int index) {
+    setState(() {
+      _requirementControllers[index].dispose();
+      _requirementControllers.removeAt(index);
+    });
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    for (var step in _stepControllers) {
+      step['title']!.dispose();
+      step['desc']!.dispose();
+    }
+    for (var req in _requirementControllers) {
+      req.dispose();
+    }
+    super.dispose();
+  }
 
   void _submitFeedback(bool helpful) {
     setState(() {
@@ -22,9 +95,22 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
     });
   }
 
+  void _toggleEdit() {
+    setState(() {
+      _isEditing = !_isEditing;
+    });
+    if (!_isEditing) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Changes saved locally!'), backgroundColor: Colors.green),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final userRole = ref.watch(userRoleProvider);
+    final isAdmin = userRole == 'admin';
 
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -35,17 +121,32 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton.icon(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.arrow_back, size: 16),
-                  label: const Text('Back to Knowledge Base'),
-                  style: TextButton.styleFrom(foregroundColor: Colors.grey),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back, size: 16),
+                      label: const Text('Back to Knowledge Base'),
+                      style: TextButton.styleFrom(foregroundColor: Colors.grey),
+                    ),
+                    if (isAdmin)
+                      ElevatedButton.icon(
+                        onPressed: _toggleEdit,
+                        icon: Icon(_isEditing ? Icons.save : Icons.edit),
+                        label: Text(_isEditing ? 'Save Changes' : 'Edit Article'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _isEditing ? Colors.green : Colors.redAccent,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(flex: 3, child: _buildMainContent(isDark)),
+                    Expanded(flex: 3, child: _buildMainContent(isDark, isAdmin)),
                     const SizedBox(width: 24),
                     Expanded(flex: 1, child: _buildArticleSidebar(isDark)),
                   ],
@@ -130,7 +231,7 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
     );
   }
 
-  Widget _buildMainContent(bool isDark) {
+  Widget _buildMainContent(bool isDark, bool isAdmin) {
     return Container(
       padding: const EdgeInsets.all(40),
       decoration: BoxDecoration(
@@ -153,7 +254,13 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(widget.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                    _isEditing 
+                      ? TextField(
+                          controller: _titleController,
+                          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                          decoration: const InputDecoration(hintText: 'Article Title', labelText: 'Title'),
+                        )
+                      : Text(_titleController.text, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -174,22 +281,56 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
             ],
           ),
           const SizedBox(height: 32),
-          const Text('A Transcript of Records (TOR) is an official document that contains the courses you have taken and the grades you received. It is often required for employment, further studies, or other academic purposes.',
-            style: TextStyle(fontSize: 14, height: 1.6, color: Colors.grey)),
+          _isEditing
+            ? TextField(
+                controller: _descriptionController,
+                maxLines: null,
+                style: const TextStyle(fontSize: 14, height: 1.6, color: Colors.grey),
+                decoration: const InputDecoration(hintText: 'Enter article description...', labelText: 'Overview Description'),
+              )
+            : Text(_descriptionController.text,
+                style: const TextStyle(fontSize: 14, height: 1.6, color: Colors.grey)),
           
           const SizedBox(height: 40),
-          _sectionTitle('Steps'),
-          _stepItem('1', 'Go to the Registrar Office', 'Visit the Registrar Office during office hours.'),
-          _stepItem('2', 'Fill out the TOR Request Form', 'Get and accomplish the TOR request form. Make sure all information is correct.'),
-          _stepItem('3', 'Submit the required documents', 'Submit the accomplished form along with the required documents.'),
-          _stepItem('4', 'Pay the processing fee', 'Pay the corresponding fee at the cashier.'),
-          _stepItem('5', 'Wait for processing', 'Processing takes 3 to 5 working days. You will be notified once your TOR is ready.'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _sectionTitle('Steps'),
+              if (_isEditing)
+                IconButton(
+                  onPressed: () => _addStep(),
+                  icon: const Icon(Icons.add_circle, color: Colors.green),
+                  tooltip: 'Add Step',
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...List.generate(_stepControllers.length, (index) {
+            return _buildStepItem(
+              (index + 1).toString(),
+              _stepControllers[index]['title']!,
+              _stepControllers[index]['desc']!,
+              index,
+            );
+          }),
 
           const SizedBox(height: 40),
-          _sectionTitle('Requirements'),
-          _requirementItem('Valid School ID'),
-          _requirementItem('Cleared Accountabilities / Clearance Form'),
-          _requirementItem('Official Receipt of Payment'),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _sectionTitle('Requirements'),
+              if (_isEditing)
+                IconButton(
+                  onPressed: () => _addRequirement(),
+                  icon: const Icon(Icons.add_circle, color: Colors.green),
+                  tooltip: 'Add Requirement',
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...List.generate(_requirementControllers.length, (index) {
+            return _buildRequirementItem(_requirementControllers[index], index);
+          }),
 
           const SizedBox(height: 40),
           _buildImportantNote(isDark),
@@ -212,13 +353,10 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
   }
 
   Widget _sectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-    );
+    return Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold));
   }
 
-  Widget _stepItem(String num, String title, String desc) {
+  Widget _buildStepItem(String num, TextEditingController titleCtrl, TextEditingController descCtrl, int index) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Row(
@@ -230,24 +368,56 @@ class _KnowledgeArticleDetailScreenState extends State<KnowledgeArticleDetailScr
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                Text(desc, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                if (_isEditing) ...[
+                  TextField(
+                    controller: titleCtrl,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    decoration: const InputDecoration(hintText: 'Step Title', isDense: true),
+                  ),
+                  const SizedBox(height: 4),
+                  TextField(
+                    controller: descCtrl,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    decoration: const InputDecoration(hintText: 'Step Description', isDense: true),
+                  ),
+                ] else ...[
+                  Text(titleCtrl.text, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  Text(descCtrl.text, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                ],
               ],
             ),
-          )
+          ),
+          if (_isEditing)
+            IconButton(
+              onPressed: () => _removeStep(index),
+              icon: const Icon(Icons.remove_circle_outline, color: Colors.red, size: 20),
+            ),
         ],
       ),
     );
   }
 
-  Widget _requirementItem(String text) {
+  Widget _buildRequirementItem(TextEditingController controller, int index) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
           const Icon(Icons.check_circle, color: Colors.blue, size: 18),
           const SizedBox(width: 12),
-          Text(text, style: const TextStyle(fontSize: 13)),
+          Expanded(
+            child: _isEditing
+              ? TextField(
+                  controller: controller,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: const InputDecoration(hintText: 'Requirement', isDense: true),
+                )
+              : Text(controller.text, style: const TextStyle(fontSize: 13)),
+          ),
+          if (_isEditing)
+            IconButton(
+              onPressed: () => _removeRequirement(index),
+              icon: const Icon(Icons.remove_circle_outline, color: Colors.red, size: 20),
+            ),
         ],
       ),
     );

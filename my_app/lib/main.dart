@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'firebase_options.dart';
 import 'screens/student_form.dart';
@@ -13,8 +14,10 @@ import 'screens/profile_screen.dart';
 import 'screens/ai_chat_screen.dart';
 import 'screens/public_knowledge_base_screen.dart';
 import 'screens/logout_success_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'services/providers.dart';
 import 'services/user_service.dart';
+import 'services/auth_service.dart';
 
 void main() async {
   WidgetsBinding widgetsBinding = WidgetsFlutterBinding.ensureInitialized();
@@ -35,8 +38,6 @@ class ConcernTrackApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(userRoleProvider);
-    final userId = ref.watch(userIdProvider);
     final themeMode = ref.watch(themeModeProvider);
 
     return MaterialApp(
@@ -54,8 +55,36 @@ class ConcernTrackApp extends ConsumerWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFF0F172A),
       ),
-      home: (role == null || userId == null) ? const LoginScreen() : const MainNavigation(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          if (snapshot.hasData && snapshot.data != null) {
+            // User is logged in, initialize providers
+            _initializeSession(ref, snapshot.data!);
+            return const MainNavigation();
+          }
+          return const LoginScreen();
+        },
+      ),
     );
+  }
+
+  void _initializeSession(WidgetRef ref, User firebaseUser) async {
+    // Set userId immediately
+    Future.microtask(() {
+      if (ref.read(userIdProvider) == null) {
+        ref.read(userIdProvider.notifier).state = firebaseUser.uid;
+        // Fetch role from Firestore
+        ref.read(authServiceProvider).refreshUserRole(firebaseUser.uid).then((role) {
+          if (role != null) {
+            ref.read(userRoleProvider.notifier).state = role;
+          }
+        });
+      }
+    });
   }
 }
 
@@ -107,12 +136,16 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.pop(context); // Close confirm dialog
-                        // Navigate to full-screen success page
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (context) => const LogoutSuccessScreen()),
-                        );
+                        await FirebaseAuth.instance.signOut();
+                        ref.read(userIdProvider.notifier).state = null;
+                        ref.read(userRoleProvider.notifier).state = null;
+                        if (mounted) {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute(builder: (context) => const LogoutSuccessScreen()),
+                          );
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.red,
@@ -136,10 +169,13 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     final role = ref.watch(userRoleProvider);
-    final userId = ref.watch(userIdProvider) ?? '';
-    final userDataAsync = ref.watch(userDataProvider(userId));
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
+
+    // Loading state while role is being fetched
+    if (role == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     final List<Widget> studentScreens = [
       const StudentDashboard(),      
@@ -159,6 +195,8 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
     Widget currentBody;
     if (_selectedIndex == 99) {
       currentBody = const ProfileScreen();
+    } else if (_selectedIndex == 96) {
+      currentBody = const NotificationsScreen();
     } else {
       currentBody = role == 'student' 
         ? studentScreens[_selectedIndex < studentScreens.length ? _selectedIndex : 0]
@@ -172,7 +210,7 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
           Expanded(
             child: Column(
               children: [
-                _buildTopBar(isDark, userDataAsync, role), 
+                const SizedBox(height: 20), 
                 Expanded(
                   child: Container(
                     color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
@@ -230,6 +268,7 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
                   _sidebarItem(3, Icons.psychology_rounded, 'AI Assistant', isDark),
                 ],
                 const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Divider(height: 1)),
+                _sidebarItem(96, Icons.notifications_none_rounded, 'Notifications', isDark),
                 _sidebarItem(99, Icons.person_outline_rounded, 'My Profile', isDark),
                 _sidebarItem(98, Icons.settings_outlined, 'Settings', isDark),
                 _sidebarItem(97, Icons.logout_rounded, 'Logout', isDark, isLogout: true, onTap: _showLogoutDialog),
@@ -264,46 +303,6 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
           fontSize: 13,
         )),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
-
-  Widget _buildTopBar(bool isDark, AsyncValue<dynamic> userDataAsync, String? role) {
-    return Container(
-      height: 80,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-        border: Border(bottom: BorderSide(color: Colors.grey.withOpacity(0.05))),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end, 
-        children: [
-          userDataAsync.when(
-            data: (user) => Row(
-              children: [
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(user?.name ?? 'User', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                    Text(role == 'student' ? 'Student' : 'Staff', style: const TextStyle(fontSize: 10, color: Colors.grey)),
-                  ],
-                ),
-                const SizedBox(width: 12),
-                CircleAvatar(
-                  radius: 18, 
-                  backgroundImage: user?.profileImageUrl != null && user!.profileImageUrl!.isNotEmpty 
-                    ? NetworkImage(user.profileImageUrl!) : null,
-                  child: user?.profileImageUrl == null || user!.profileImageUrl!.isEmpty 
-                    ? const Icon(Icons.person, size: 20) : null,
-                ),
-              ],
-            ),
-            loading: () => const SizedBox(),
-            error: (_, __) => const SizedBox(),
-          ),
-        ],
       ),
     );
   }
