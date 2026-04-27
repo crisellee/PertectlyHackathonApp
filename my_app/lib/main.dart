@@ -15,6 +15,7 @@ import 'screens/ai_chat_screen.dart';
 import 'screens/public_knowledge_base_screen.dart';
 import 'screens/logout_success_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/settings_screen.dart';
 import 'services/providers.dart';
 import 'services/user_service.dart';
 import 'services/auth_service.dart';
@@ -195,6 +196,8 @@ class _MainNavigationState extends ConsumerState<MainNavigation> {
     Widget currentBody;
     if (_selectedIndex == 99) {
       currentBody = const ProfileScreen();
+    } else if (_selectedIndex == 98) {
+      currentBody = const SettingsScreen();
     } else if (_selectedIndex == 96) {
       currentBody = const NotificationsScreen();
     } else {

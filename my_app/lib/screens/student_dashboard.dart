@@ -9,6 +9,7 @@ import 'concern_detail_screen.dart';
 import 'ai_chat_screen.dart';
 import 'profile_screen.dart';
 import 'notifications_screen.dart';
+import 'my_concerns_screen.dart';
 
 final studentConcernsProvider = StreamProvider.family<List<Concern>, String>((ref, studentId) {
   return ref.watch(concernServiceProvider).getConcernsByStudent(studentId);
@@ -39,7 +40,7 @@ class StudentDashboard extends ConsumerWidget {
             concernsAsync.when(
               data: (concerns) => Column(
                 children: [
-                  _buildKpiGrid(concerns, isDark),
+                  _buildKpiGrid(context, concerns, isDark),
                   const SizedBox(height: 24),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,10 +108,10 @@ class StudentDashboard extends ConsumerWidget {
                 CircleAvatar(
                   radius: 18,
                   backgroundColor: Colors.red.withOpacity(0.1),
-                  backgroundImage: user?.profileImageUrl != null && user!.profileImageUrl!.isNotEmpty
-                      ? NetworkImage(user.profileImageUrl!) : null,
-                  child: user?.profileImageUrl == null || user!.profileImageUrl!.isEmpty
-                      ? const Icon(Icons.person, size: 20, color: Colors.red) : null,
+                  backgroundImage: user?.profileImageUrl != null && user!.profileImageUrl!.isNotEmpty 
+                    ? NetworkImage(user.profileImageUrl!) : null,
+                  child: user?.profileImageUrl == null || user!.profileImageUrl!.isEmpty 
+                    ? const Icon(Icons.person, size: 20, color: Colors.red) : null,
                 ),
               ],
             ),
@@ -151,9 +152,10 @@ class StudentDashboard extends ConsumerWidget {
             bottom: -20,
             child: Opacity(
               opacity: 0.6,
-              child: Image.network(
-                'https://grc.edu.ph/wp-content/uploads/2021/03/GRC-Logo-1.png', // GRC Logo watermark
+              child: Image.asset(
+                'assets/images/GRC.png', // GRC Logo asset
                 height: 100,
+                errorBuilder: (context, error, stackTrace) => const Icon(Icons.school, size: 80, color: Colors.redAccent),
               ),
             ),
           ),
@@ -162,53 +164,58 @@ class StudentDashboard extends ConsumerWidget {
     );
   }
 
-  Widget _buildKpiGrid(List<Concern> concerns, bool isDark) {
+  Widget _buildKpiGrid(BuildContext context, List<Concern> concerns, bool isDark) {
     final total = concerns.length;
     final inProgress = concerns.where((c) => c.status != ConcernStatus.resolved && c.status != ConcernStatus.submitted).length;
     final resolved = concerns.where((c) => c.status == ConcernStatus.resolved).length;
 
     return Row(
       children: [
-        _kpiCard('My Concerns', total.toString(), Icons.assignment_outlined, Colors.red, isDark),
+        _kpiCard(context, 'My Concerns', total.toString(), Icons.assignment_outlined, Colors.red, isDark, 0),
         const SizedBox(width: 16),
-        _kpiCard('In Progress', inProgress.toString(), Icons.hourglass_empty_rounded, Colors.orange, isDark),
+        _kpiCard(context, 'In Progress', inProgress.toString(), Icons.hourglass_empty_rounded, Colors.orange, isDark, 1),
         const SizedBox(width: 16),
-        _kpiCard('Resolved', resolved.toString(), Icons.check_circle_outline, Colors.green, isDark),
+        _kpiCard(context, 'Resolved', resolved.toString(), Icons.check_circle_outline, Colors.green, isDark, 2),
         const SizedBox(width: 16),
-        _kpiCard('Closed', '0', Icons.inventory_2_outlined, Colors.grey, isDark),
+        _kpiCard(context, 'Closed', '0', Icons.inventory_2_outlined, Colors.grey, isDark, 3),
       ],
     );
   }
 
-  Widget _kpiCard(String title, String val, IconData icon, Color color, bool isDark) {
+  Widget _kpiCard(BuildContext context, String title, String val, IconData icon, Color color, bool isDark, int tabIndex) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1E293B) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.grey.withOpacity(0.1)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              backgroundColor: color.withOpacity(0.1),
-              radius: 20,
-              child: Icon(icon, color: color, size: 20),
-            ),
-            const SizedBox(height: 16),
-            Text(val, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text('View all', style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
-                const SizedBox(width: 4),
-                Icon(Icons.arrow_forward, size: 10, color: color),
-              ],
-            )
-          ],
+      child: InkWell(
+        onTap: () {
+          Navigator.push(context, MaterialPageRoute(builder: (context) => const MyConcernsScreen()));
+        },
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.grey.withOpacity(0.1)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                backgroundColor: color.withOpacity(0.1),
+                radius: 20,
+                child: Icon(icon, color: color, size: 20),
+              ),
+              const SizedBox(height: 16),
+              Text(val, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+              Text(title, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Text('View all', style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+                  const SizedBox(width: 4),
+                  Icon(Icons.arrow_forward, size: 10, color: color),
+                ],
+              )
+            ],
+          ),
         ),
       ),
     );
@@ -230,7 +237,10 @@ class StudentDashboard extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text('Recent Concerns', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              Text('View all', style: TextStyle(fontSize: 12, color: Colors.red, fontWeight: FontWeight.bold)),
+              InkWell(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const MyConcernsScreen())),
+                child: const Text('View all', style: TextStyle(fontSize: 12, color: Colors.red, fontWeight: FontWeight.bold))
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -240,7 +250,7 @@ class StudentDashboard extends ConsumerWidget {
           SizedBox(
             width: double.infinity,
             child: TextButton(
-              onPressed: () {},
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const MyConcernsScreen())),
               style: TextButton.styleFrom(
                 backgroundColor: const Color(0xFFFFF5F5),
                 padding: const EdgeInsets.symmetric(vertical: 16),

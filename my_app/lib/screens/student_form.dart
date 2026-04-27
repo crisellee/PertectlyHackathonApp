@@ -6,6 +6,7 @@ import '../models/concern.dart';
 import '../services/concern_service.dart';
 import '../services/providers.dart';
 import '../services/ai_service.dart';
+import '../main.dart'; // Import to use MainNavigation state or generic pop
 
 class StudentForm extends ConsumerStatefulWidget {
   const StudentForm({super.key});
@@ -233,8 +234,15 @@ class _StudentFormState extends ConsumerState<StudentForm> {
                     width: double.infinity,
                     child: ElevatedButton(
                         onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.pop(context); // Go back
+                          Navigator.pop(context); // Pop dialog
+                          // Since StudentDashboard, StudentForm, and MyConcernsScreen are children of MainNavigation
+                          // we should navigate back to MainNavigation and trigger the index change.
+                          // A quick way for this hackathon structure:
+                          Navigator.pushAndRemoveUntil(
+                            context, 
+                            MaterialPageRoute(builder: (context) => const MainNavigation()), 
+                            (route) => false
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.red,
@@ -696,7 +704,7 @@ class _StudentFormState extends ConsumerState<StudentForm> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 32),
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF0F172A).withOpacity(0.3) : const Color(0xFFFBFBFC),
+              color: isDark ? const Color(0xFF0F172A).withOpacity(0.3) : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: Colors.grey.withOpacity(0.2), style: BorderStyle.solid),
             ),

@@ -25,9 +25,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String? _view = 'selection'; 
   String _selectedRole = 'student';
 
-  // Back to official Logo look
-  static const String _grcLogoUrl = 'https://grc.edu.ph/wp-content/uploads/2021/03/GRC-Logo-1.png';
-
   @override
   void dispose() {
     _emailController.dispose();
@@ -116,7 +113,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              if (_adminPasscodeController.text == 'admin123') { // You can change this passcode
+              if (_adminPasscodeController.text == 'admin123') { 
                 Navigator.pop(context);
                 setState(() {
                   _selectedRole = 'admin';
@@ -165,7 +162,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget _buildSelectionView(bool isDark) {
     return Column(
       children: [
-        Image.network(_grcLogoUrl, height: 120, fit: BoxFit.contain,
+        Image.asset('assets/images/GRC.png', height: 120, fit: BoxFit.contain,
           errorBuilder: (c, e, s) => const Icon(Icons.school, size: 80, color: Colors.red)),
         const SizedBox(height: 24),
         Text('ConcernTrack Login', 
@@ -208,7 +205,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             onPressed: () => setState(() => _view = 'selection')
           )
         ),
-        Image.network(_grcLogoUrl, height: 80, fit: BoxFit.contain),
+        Image.asset('assets/images/GRC.png', height: 80, fit: BoxFit.contain),
         const SizedBox(height: 24),
         Text('Login as ${_selectedRole.toUpperCase()}', 
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87)
@@ -249,7 +246,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             onPressed: () => setState(() => _view = 'login')
           )
         ),
-        Image.network(_grcLogoUrl, height: 80, fit: BoxFit.contain),
+        Image.asset('assets/images/GRC.png', height: 80, fit: BoxFit.contain),
         const SizedBox(height: 16),
         Text('Student Registration', 
           style: TextStyle(

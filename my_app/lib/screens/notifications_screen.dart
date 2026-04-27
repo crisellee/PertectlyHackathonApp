@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../services/providers.dart';
 import '../services/concern_service.dart';
-import '../services/user_service.dart';
 import '../models/concern.dart';
-import '../models/audit_trail.dart';
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});

@@ -14,16 +14,21 @@ class ConcernService {
   final NotificationService _notifications = NotificationService();
   final _uuid = const Uuid();
 
-  // LIMIT: Maximum of 3 active (unresolved) concerns per student
-  static const int maxActiveConcerns = 3;
+  // LIMIT: Maximum of 10 active (unresolved) concerns per student
+  static const int maxActiveConcerns = 10;
 
   Future<void> submitConcern(Concern concern) async {
-    final activeConcerns = await _db.collection('concerns')
+    // FIX: To avoid Firebase Index error, we fetch by studentId and filter status in-memory
+    final snapshot = await _db.collection('concerns')
         .where('studentId', isEqualTo: concern.studentId)
-        .where('status', isNotEqualTo: ConcernStatus.resolved.name)
         .get();
 
-    if (activeConcerns.docs.length >= maxActiveConcerns) {
+    final activeConcerns = snapshot.docs.where((doc) {
+      final data = doc.data();
+      return data['status'] != ConcernStatus.resolved.name;
+    }).toList();
+
+    if (activeConcerns.length >= maxActiveConcerns) {
       throw Exception('You have reached the limit of $maxActiveConcerns active concerns. Please wait for them to be resolved.');
     }
 
@@ -151,32 +156,27 @@ class ConcernService {
     }
   }
 
-  // SLA Enforcement Logic: Runs checks for overdue concerns
+  // SLA Enforcement Logic
   Future<void> enforceSLA() async {
     final now = DateTime.now();
     try {
-      // Fetch all active concerns
       final snapshot = await _db.collection('concerns').get();
 
       for (var doc in snapshot.docs) {
         final concern = Concern.fromMap(doc.data(), doc.id);
-        
-        // Skip if already resolved or escalated
         if (concern.status == ConcernStatus.resolved || concern.status == ConcernStatus.escalated) continue;
 
         final hoursSinceCreation = now.difference(concern.createdAt).inHours;
 
-        // RULE: If unread (Submitted or Routed) for > 48 hours (2 days), auto-escalate
         if ((concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed) && 
             hoursSinceCreation >= 48) {
-          await _escalateSLA(concern, 'AUTO-ESCALATION: Concern was not reviewed by admin within 48 hours.');
+          await _escalateSLA(concern, 'AUTO-ESCALATION: No admin review within 48h.');
           continue;
         }
 
-        // RULE: Warning alert for admin if unread for > 24 hours
         if ((concern.status == ConcernStatus.submitted || concern.status == ConcernStatus.routed) && 
             hoursSinceCreation >= 24) {
-          await _alertAdminSLA(concern, 'SLA WARNING: This concern has been unread for more than 24 hours.');
+          await _alertAdminSLA(concern, 'SLA WARNING: Unread for > 24h.');
         }
       }
     } catch (e) {
@@ -194,7 +194,7 @@ class ConcernService {
 
     _notifications.sendAdminAlert(
       title: 'Action Needed: SLA Warning',
-      body: 'Case ${concern.id.substring(0, 8).toUpperCase()} has been unread for 24h. Please review it.'
+      body: 'Case ${concern.id.substring(0, 8).toUpperCase()} unread for 24h.'
     );
   }
 
@@ -215,10 +215,8 @@ class ConcernService {
       _notifications.sendStatusUpdateNotification(
           concern.studentId,
           concern.title,
-          'URGENT: Your concern has been auto-escalated as it was not processed within 48 hours.'
+          'URGENT: Your concern has been auto-escalated.'
       );
-
-      debugPrint("Concern ${concern.id} auto-escalated due to SLA breach.");
     } catch (e) {
       debugPrint("Escalation error: $e");
     }
@@ -250,14 +248,16 @@ class ConcernService {
     });
   }
 
-  // Other methods remain the same...
   Stream<List<Concern>> getPublicConcerns() {
+    // FIX: To avoid index error, fetch all public concerns and filter resolved in memory
     return _db.collection('concerns')
         .where('isPublic', isEqualTo: true)
-        .where('status', isEqualTo: ConcernStatus.resolved.name)
         .snapshots()
         .map((snapshot) {
-          final list = snapshot.docs.map((doc) => Concern.fromMap(doc.data(), doc.id)).toList();
+          final list = snapshot.docs
+            .map((doc) => Concern.fromMap(doc.data(), doc.id))
+            .where((c) => c.status == ConcernStatus.resolved)
+            .toList();
           list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           return list;
         });
